@@ -31,9 +31,8 @@ epicsEnvSet(SLAVE_TYPE,"BLDC")
 epicsEnvSet(SUPP_MACROS,"I_MAX_MA,U_NOM_MV,INV_DIR,CURR_TI,CURR_KP,VELO_KP,VELO_TI,COM_TIME,COM_TYPE,COMMUT_TIME,COMMUT_TYPE")
 
 #- Current objects use peak amplitude. Retain the existing conservative
-#- 9000 mA maximum and express the 4500 mA RMS continuous rating as peak.
+#- 9000 mA configured maximum.
 epicsEnvSet(DRV_I_MAX_MA,9000)
-epicsEnvSet(DRV_I_NOM_MA,6363)
 
 #- Voltage
 epicsEnvSet(DRV_U_MAX_MV,48000)

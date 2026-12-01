@@ -11,8 +11,8 @@ epicsEnvUnset(DIE)
 ecmcEpicsEnvSetCalcTernary(DIE,"${MOT_I_MAX_MA=0}>0 and ${MOT_I_NOM_MA=0}>0 and ${MOT_I_NOM_MA=0}<=${MOT_I_MAX_MA=0}","#-","")
 ${DIE=}ecmcExit("Error: Motor requires positive MOT_I_NOM_MA and MOT_I_MAX_MA with nominal at or below maximum")
 epicsEnvUnset(DIE)
-ecmcEpicsEnvSetCalcTernary(DIE,"${DRV_I_NOM_MA=0}>0 and ${DRV_I_MAX_MA=0}>=${DRV_I_NOM_MA=0}","#-","")
-${DIE=}ecmcExit("Error: Missing or invalid drive nominal or maximum current rating")
+ecmcEpicsEnvSetCalcTernary(DIE,"${DRV_I_MAX_MA=0}>0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid drive maximum current rating")
 ecmcEpicsEnvSetCalcTernary(SERVO_CURRENT_DEFAULT,"${MOT_I_MAX_MA}>${DRV_I_MAX_MA}",${DRV_I_MAX_MA},${MOT_I_MAX_MA})
 epicsEnvSet(I_MAX_MA_VALID,"${I_MAX_MA=${SERVO_CURRENT_DEFAULT}}")
 epicsEnvUnset(SERVO_CURRENT_DEFAULT)
@@ -26,15 +26,12 @@ epicsEnvUnset(DIE)
 ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}<=${MOT_I_MAX_MA}","#-","")
 ${DIE=}ecmcExit("Error: I_MAX_MA exceeds the motor maximum current")
 
-#- Keep the legacy explicit I_NOM_MA override used by EL72XX/MO7221.
-epicsEnvSet(I_NOM_MA_VALID,"${I_NOM_MA=${MOT_I_NOM_MA}}")
+#- Preserve the existing rated-current source for each drive family.
+#- EL72XX/MO7221 accept an explicit legacy override. EL7411 uses the motor rating.
+ecmcEpicsEnvSetCalcTernary(I_NOM_MA_VALID,"'${COMP_TYPE=}'=='BLDC'","${MOT_I_NOM_MA}","${I_NOM_MA=${MOT_I_NOM_MA}}")
 epicsEnvUnset(DIE)
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_NOM_MA_VALID=0}>=1 and floor(${I_NOM_MA_VALID=0})=${I_NOM_MA_VALID=0} and ${I_NOM_MA_VALID=0}<=${MOT_I_NOM_MA}","#-","")
-${DIE=}ecmcExit("Error: I_NOM_MA must be a positive integer at or below the motor nominal current")
-#- A lower configured maximum can derate a motor without changing its nameplate.
-epicsEnvUnset(DIE)
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_NOM_MA_VALID}<=${DRV_I_NOM_MA} or ${I_MAX_MA_VALID}<=${DRV_I_NOM_MA}","#-","")
-${DIE=}ecmcExit("Error: Motor nominal current exceeds the drive continuous rating, set I_MAX_MA at or below that rating")
+ecmcEpicsEnvSetCalcTernary(DIE,"${I_NOM_MA_VALID=0}>=1 and floor(${I_NOM_MA_VALID=0})=${I_NOM_MA_VALID=0} and ${I_NOM_MA_VALID=0}<=2147483647","#-","")
+${DIE=}ecmcExit("Error: Servo rated current must be a positive integer in mA within the SDO range")
 
 ecmcEpicsEnvSetCalc(I_MAX_MA_VALID,"${I_MAX_MA_VALID}","%d")
 ecmcEpicsEnvSetCalc(I_NOM_MA_VALID,"${I_NOM_MA_VALID}","%d")

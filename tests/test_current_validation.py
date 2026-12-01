@@ -257,14 +257,21 @@ class CurrentValidationTests(unittest.TestCase):
                     "drive maximum")
         self.reject(Startup(I_MAX_MA=0), "Motor-Beckhoff-AM8112-XFX1", "EL7211_OCT",
                     "positive integer")
-        self.reject(Startup(), "Motor-Beckhoff-AM8113-XFX1", "EL7211_OCT",
-                    "continuous rating")
-        startup = Startup(I_MAX_MA=4400)
-        startup.component("Motor-Beckhoff-AM8113-XFX1", "EL7211_OCT")
-        self.assertIn("Cfg.EcAddSdo(0,0x8011,0x12,4650,4)", startup.writes)
+
+    def test_existing_motor_pairing_and_nominal_override(self):
+        for macros, maximum, nominal in (
+            ({}, 9000, 4650), ({"I_MAX_MA": 4400}, 4400, 4650),
+            ({"I_NOM_MA": 4500}, 9000, 4500),
+        ):
+            with self.subTest(macros=macros):
+                startup = Startup(**macros)
+                startup.component("Motor-Beckhoff-AM8113-XFX1", "EL7211_OCT")
+                self.assertIn(f"Cfg.EcAddSdo(0,0x8011,0x11,{maximum},4)", startup.writes)
+                self.assertIn(f"Cfg.EcAddSdo(0,0x8011,0x12,{nominal},4)", startup.writes)
 
     def test_bldc_nameplate_and_inductance(self):
-        startup = Startup()
+        # EL7411 historically ignores the EL72XX rated-current override.
+        startup = Startup(I_NOM_MA=3000)
         startup.component(QMOT, "EL7411")
         for value in ("0x11,9000,4", "0x12,3470,4", "0x19,120,2", "0x30,720,4",
                       "0x2F,24000,4"):

@@ -197,10 +197,11 @@ the combined current on versions with the terminal's startup sum check.
 
 `MOT_I_NOM_MA` is the motor's rated current and is used as the reference
 for torque scaling. `I_MAX_MA` sets the configured maximum, which
-defaults to the lower of the motor and drive maximum ratings. When the
-motor nominal current exceeds the drive continuous rating, use a drive
-with a higher continuous rating or set `I_MAX_MA` at or below the
-drive's continuous rating. The motor's nominal current stays intact.
+defaults to the lower of the motor and drive maximum ratings. You can set
+`I_MAX_MA` below the motor's nominal current to reduce the available torque.
+The rated-current setting and torque scaling stay the same. EL72XX and
+MO7221 retain the legacy explicit `I_NOM_MA` override. EL7411 takes its
+rated current from the motor component.
 
 Current values must use the drive's current convention. EL7411 current
 objects use peak mA. EL72XX variants can use RMS or peak mA depending on
