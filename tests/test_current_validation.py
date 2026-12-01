@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = {path.name: path for folder in ("drive_slaves", "motors", "scripts")
+SCRIPTS = {path.name: path for folder in ("drive_slaves", "misc", "motors", "scripts")
            for path in (ROOT / folder).rglob("*.cmd")}
 GENERIC = "Motor-Generic-2Phase-Stepper"
 QMOT = "Motor-QMot-4208-61-04-013-DS"
@@ -144,6 +144,18 @@ class CurrentValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ConfigurationError, "COMP is required"):
             startup.run("applyComponent.cmd")
         self.assertEqual(startup.writes, [])
+
+    def test_apply_component_early_exit_cleans_up(self):
+        startup = Startup(COMP="Generic-Ch-Not-Used", COMP_S_ID=7, CH_ID=2)
+        startup.run("applyComponent.cmd")
+        self.assertEqual(startup.writes, ["Cfg.EcSetSlaveSDOSettingsDone(7,2,1)"])
+        for macro in ("COMP_TYPE", "COMP_S_ID", "CH_ID", "ECMC_COMP_EXIT_EARLY",
+                      "APPLY_COMPONENT_CONTINUE"):
+            self.assertNotIn(macro, startup.env)
+
+        startup.env["COMP"] = GENERIC
+        with self.assertRaisesRegex(ConfigurationError, "EC_COMP_TYPE is required"):
+            startup.run("applyComponent.cmd")
 
     def test_step_direction_checks_resolution_before_division(self):
         startup = Startup(FREQ_RES=0)

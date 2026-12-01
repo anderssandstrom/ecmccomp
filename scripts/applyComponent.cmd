@@ -65,47 +65,46 @@ epicsEnvUnset(DIE)
 ecmcFileExist(${ecmccomp_DIR}${COMP}.cmd,1,1)
 ${SCRIPTEXEC} ${ecmccomp_DIR}${COMP}.cmd
 
-#- For some scripts do not continue
-ecmcIf("${ECMC_COMP_EXIT_EARLY=0}>0")
-${IF_TRUE} epicsEnvUnset(ECMC_COMP_EXIT_EARLY)
-${IF_TRUE} ecmcFileExist("${ecmccomp_DIR}cleanupGeneric.cmd",1,1)
-${IF_TRUE} ${SCRIPTEXEC} ${ecmccomp_DIR}cleanupGeneric.cmd
-${IF_TRUE} exit
-ecmcEndIf()
+#- Some components finish their configuration in the component script.
+epicsEnvUnset(APPLY_COMPONENT_CONTINUE)
+ecmcEpicsEnvSetCalcTernary(APPLY_COMPONENT_CONTINUE,"${ECMC_COMP_EXIT_EARLY=0}>0","#-","")
+epicsEnvUnset(ECMC_COMP_EXIT_EARLY)
 
-epicsEnvUnset(DIE)
-ecmcEpicsEnvSetCalcTernary(DIE,"'${EC_COMP_TYPE=}'!=''","#-","")
-${DIE=}ecmcExit("Error: EC_COMP_TYPE is required when no EtherCAT hardware type is set")
-epicsEnvUnset(DIE)
+${APPLY_COMPONENT_CONTINUE=#-}epicsEnvUnset(DIE)
+${APPLY_COMPONENT_CONTINUE=#-}ecmcEpicsEnvSetCalcTernary(DIE,"'${EC_COMP_TYPE=}'!=''","#-","")
+${APPLY_COMPONENT_CONTINUE=#-}${DIE=}ecmcExit("Error: EC_COMP_TYPE is required when no EtherCAT hardware type is set")
+${APPLY_COMPONENT_CONTINUE=#-}epicsEnvUnset(DIE)
 
-epicsEnvUnset(DIE)
-ecmcEpicsEnvSetCalcTernary(DIE,"'${COMP_TYPE=}'!=''","#-","")
-${DIE=}ecmcExit("Error: The component script must define COMP_TYPE")
-epicsEnvUnset(DIE)
+${APPLY_COMPONENT_CONTINUE=#-}epicsEnvUnset(DIE)
+${APPLY_COMPONENT_CONTINUE=#-}ecmcEpicsEnvSetCalcTernary(DIE,"'${COMP_TYPE=}'!=''","#-","")
+${APPLY_COMPONENT_CONTINUE=#-}${DIE=}ecmcExit("Error: The component script must define COMP_TYPE")
+${APPLY_COMPONENT_CONTINUE=#-}epicsEnvUnset(DIE)
 
 #- Set variables for slave
-ecmcFileExist(${ecmccomp_DIR}${EC_COMP_TYPE}_${COMP_TYPE}.cmd,1,1)
-${SCRIPTEXEC} ${ecmccomp_DIR}${EC_COMP_TYPE}_${COMP_TYPE}.cmd
+${APPLY_COMPONENT_CONTINUE=#-}ecmcFileExist(${ecmccomp_DIR}${EC_COMP_TYPE=}_${COMP_TYPE=}.cmd,1,1)
+${APPLY_COMPONENT_CONTINUE=#-}${SCRIPTEXEC} ${ecmccomp_DIR}${EC_COMP_TYPE=}_${COMP_TYPE=}.cmd
 
 #- Validation generic
-ecmcFileExist("${ecmccomp_DIR}validateGeneric.cmd",1,1)
-${SCRIPTEXEC} ${ecmccomp_DIR}validateGeneric.cmd "CH_ID=${CH_ID=1},${MACROS=}"
+${APPLY_COMPONENT_CONTINUE=#-}ecmcFileExist("${ecmccomp_DIR}validateGeneric.cmd",1,1)
+${APPLY_COMPONENT_CONTINUE=#-}${SCRIPTEXEC} ${ecmccomp_DIR}validateGeneric.cmd "CH_ID=${CH_ID=1},${MACROS=}"
 
 #- Validate macros
-ecmcFileExist("${ecmccomp_DIR}validateMacros.cmd",1,1)
-${SCRIPTEXEC} ${ecmccomp_DIR}validateMacros.cmd "MACROS='${MACROS=}',SUPP_MACROS='${SUPP_MACROS=}'"
+${APPLY_COMPONENT_CONTINUE=#-}ecmcFileExist("${ecmccomp_DIR}validateMacros.cmd",1,1)
+${APPLY_COMPONENT_CONTINUE=#-}${SCRIPTEXEC} ${ecmccomp_DIR}validateMacros.cmd "MACROS='${MACROS=}',SUPP_MACROS='${SUPP_MACROS=}'"
 
 #- Validate and set the variables that should be used in the configs
-ecmcFileExist("${ecmccomp_DIR}validate${COMP_TYPE}.cmd",1,1)
-${SCRIPTEXEC} ${ecmccomp_DIR}validate${COMP_TYPE}.cmd "CH_ID=${CH_ID=1},${MACROS=}"
+${APPLY_COMPONENT_CONTINUE=#-}ecmcFileExist("${ecmccomp_DIR}validate${COMP_TYPE=}.cmd",1,1)
+${APPLY_COMPONENT_CONTINUE=#-}${SCRIPTEXEC} ${ecmccomp_DIR}validate${COMP_TYPE=}.cmd "CH_ID=${CH_ID=1},${MACROS=}"
 
 #- Apply SDO configuration
-ecmcFileExist("${ecmccomp_DIR}${SLAVE_SCRIPT}_${COMP_TYPE}.cmd",1,1)
-${SCRIPTEXEC} ${ecmccomp_DIR}${SLAVE_SCRIPT}_${COMP_TYPE}.cmd "CH_ID=${CH_ID=1},${MACROS=}"
+${APPLY_COMPONENT_CONTINUE=#-}ecmcFileExist("${ecmccomp_DIR}${SLAVE_SCRIPT=}_${COMP_TYPE=}.cmd",1,1)
+${APPLY_COMPONENT_CONTINUE=#-}${SCRIPTEXEC} ${ecmccomp_DIR}${SLAVE_SCRIPT=}_${COMP_TYPE=}.cmd "CH_ID=${CH_ID=1},${MACROS=}"
 
 #- Cleanup component specific
-ecmcFileExist("${ecmccomp_DIR}cleanup${COMP_TYPE}.cmd",1,1)
-${SCRIPTEXEC} ${ecmccomp_DIR}cleanup${COMP_TYPE}.cmd
+${APPLY_COMPONENT_CONTINUE=#-}ecmcFileExist("${ecmccomp_DIR}cleanup${COMP_TYPE=}.cmd",1,1)
+${APPLY_COMPONENT_CONTINUE=#-}${SCRIPTEXEC} ${ecmccomp_DIR}cleanup${COMP_TYPE=}.cmd
+
+epicsEnvUnset(APPLY_COMPONENT_CONTINUE)
 
 #- Cleanup Generic
 ecmcFileExist("${ecmccomp_DIR}cleanupGeneric.cmd",1,1)
