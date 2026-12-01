@@ -249,16 +249,27 @@ class CurrentValidationTests(unittest.TestCase):
                 self.assertIn("Cfg.EcAddSdo(0,0x6075,0x00,6000,4)", startup.writes)
                 self.assertIn(f"Cfg.EcAddSdo(0,0x3219,0x03,{per_mille},2)", startup.writes)
 
-    def test_n6_preserves_legacy_pole_pair_conversion(self):
-        startup = Startup(I_MAX_MA=1000, I_STDBY_MA=100, STEPS=201)
-        startup.component(GENERIC, "N6")
-        self.assertIn("Cfg.EcAddSdo(0,0x2030,0x00,50,2)", startup.writes)
+    def test_n6_pole_pair_count(self):
+        for steps, pairs in ((200, 50), (400, 100), (262140, 65535)):
+            with self.subTest(steps=steps):
+                startup = Startup(I_MAX_MA=1000, I_STDBY_MA=100, STEPS=steps)
+                startup.component(GENERIC, "N6")
+                self.assertIn(f"Cfg.EcAddSdo(0,0x2030,0x00,{pairs},2)", startup.writes)
+        for steps in (0, 201, 262144):
+            with self.subTest(steps=steps):
+                self.reject(Startup(I_MAX_MA=1000, I_STDBY_MA=100, STEPS=steps),
+                            GENERIC, "N6", "N6 STEPS")
 
     def test_festo_current_scaling(self):
-        startup = Startup(I_MAX_MA=4000, I_STDBY_MA=0, R_COIL_MOHM=1000, L_COIL_UH=1000)
-        startup.component(GENERIC, "Festo-CMMT-ST")
-        self.assertIn("Cfg.EcAddSdoDT(0,0x216C,0x4,2.857143,F32)", startup.writes)
-        self.assertIn("Cfg.EcAddSdoDT(0,0x219C,0x17,0.000000,F32)", startup.writes)
+        for standby, rms, fraction in ((0, "0.000000", "0.000000"),
+                                       (1000, "0.707107", "0.250000")):
+            with self.subTest(standby=standby):
+                startup = Startup(I_MAX_MA=4000, I_STDBY_MA=standby,
+                                  R_COIL_MOHM=1000, L_COIL_UH=1000)
+                startup.component(GENERIC, "Festo-CMMT-ST")
+                self.assertIn("Cfg.EcAddSdoDT(0,0x216C,0x4,2.828427,F32)", startup.writes)
+                self.assertIn(f"Cfg.EcAddSdoDT(0,0x216C,0x14,{rms},F32)", startup.writes)
+                self.assertIn(f"Cfg.EcAddSdoDT(0,0x219C,0x17,{fraction},F32)", startup.writes)
 
     def test_servo_derating_preserves_nominal_current(self):
         startup = Startup(I_MAX_MA=2500)

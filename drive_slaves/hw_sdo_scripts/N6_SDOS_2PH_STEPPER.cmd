@@ -28,8 +28,8 @@ epicsEnvUnset(N6_MOTOR_BAD_IO)
 #- Full-step count to electrical pole pairs: 1.8 deg/200 steps -> 50 pairs.
 #- Do the calculations before queuing any SDOs.
 epicsEnvUnset(DIE)
-ecmcEpicsEnvSetCalcTernary(DIE,"${STEPS=${MOT_STEPS=200}}>=4 and ${STEPS=${MOT_STEPS=200}}<262144","#-","")
-${DIE=}ecmcExit("Error: N6 STEPS must produce a positive pole-pair count within the SDO range")
+ecmcEpicsEnvSetCalcTernary(DIE,"${STEPS=${MOT_STEPS=200}}>=4 and ${STEPS=${MOT_STEPS=200}}<=262140 and floor(${STEPS=${MOT_STEPS=200}}/4)=${STEPS=${MOT_STEPS=200}}/4","#-","")
+${DIE=}ecmcExit("Error: N6 STEPS must be a positive multiple of four within the pole-pair SDO range")
 epicsEnvUnset(DIE)
 ecmcEpicsEnvSetCalc(N6_POLE_PAIRS,"${STEPS=${MOT_STEPS=200}}/4","%d")
 ecmcEpicsEnvSetCalc(N6_STDBY_PPK,"${I_STDBY_MA_VALID}/${I_MAX_MA_VALID}*1000","%d")
