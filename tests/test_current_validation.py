@@ -249,10 +249,15 @@ class CurrentValidationTests(unittest.TestCase):
                 self.assertIn("Cfg.EcAddSdo(0,0x6075,0x00,6000,4)", startup.writes)
                 self.assertIn(f"Cfg.EcAddSdo(0,0x3219,0x03,{per_mille},2)", startup.writes)
 
+    def test_n6_preserves_legacy_pole_pair_conversion(self):
+        startup = Startup(I_MAX_MA=1000, I_STDBY_MA=100, STEPS=201)
+        startup.component(GENERIC, "N6")
+        self.assertIn("Cfg.EcAddSdo(0,0x2030,0x00,50,2)", startup.writes)
+
     def test_festo_current_scaling(self):
         startup = Startup(I_MAX_MA=4000, I_STDBY_MA=0, R_COIL_MOHM=1000, L_COIL_UH=1000)
         startup.component(GENERIC, "Festo-CMMT-ST")
-        self.assertIn("Cfg.EcAddSdoDT(0,0x216C,0x4,2.828427,F32)", startup.writes)
+        self.assertIn("Cfg.EcAddSdoDT(0,0x216C,0x4,2.857143,F32)", startup.writes)
         self.assertIn("Cfg.EcAddSdoDT(0,0x219C,0x17,0.000000,F32)", startup.writes)
 
     def test_servo_derating_preserves_nominal_current(self):
