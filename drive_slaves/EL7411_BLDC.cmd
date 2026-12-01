@@ -9,7 +9,7 @@
 #-d   \note Max voltage= 48 V
 #-d   \param MACROS         (optional) Special macros, depending on component/slave type:
 #-d          BLDC    
-#-d              I_MAX_MA     : Run current [mA] (Used to reduce max torque)
+#-d              I_MAX_MA     : Configured maximum current [mA peak]
 #-d              U_NOM_MV     : Supply voltage [mV]
 #-d              INV_DIR      : Invert motor direction (0 = not invert (default), 1 = invert dir)
 #-d              CURR_KP      : Current controller amplification gain [0.1V/A]

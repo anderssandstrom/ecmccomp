@@ -26,9 +26,8 @@ epicsEnvUnset(DIE)
 ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}<=${MOT_I_MAX_MA}","#-","")
 ${DIE=}ecmcExit("Error: I_MAX_MA exceeds the motor maximum current")
 
-#- Preserve the existing rated-current source for each drive family.
-#- EL72XX/MO7221 accept an explicit legacy override. EL7411 uses the motor rating.
-ecmcEpicsEnvSetCalcTernary(I_NOM_MA_VALID,"'${COMP_TYPE=}'=='BLDC'","${MOT_I_NOM_MA}","${I_NOM_MA=${MOT_I_NOM_MA}}")
+#- Use the motor rating unless the startup explicitly overrides it.
+epicsEnvSet(I_NOM_MA_VALID,"${I_NOM_MA=${MOT_I_NOM_MA}}")
 epicsEnvUnset(DIE)
 ecmcEpicsEnvSetCalcTernary(DIE,"${I_NOM_MA_VALID=0}>=1 and floor(${I_NOM_MA_VALID=0})=${I_NOM_MA_VALID=0} and ${I_NOM_MA_VALID=0}<=2147483647","#-","")
 ${DIE=}ecmcExit("Error: Servo rated current must be a positive integer in mA within the SDO range")

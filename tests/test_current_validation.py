@@ -270,8 +270,7 @@ class CurrentValidationTests(unittest.TestCase):
                 self.assertIn(f"Cfg.EcAddSdo(0,0x8011,0x12,{nominal},4)", startup.writes)
 
     def test_bldc_nameplate_and_inductance(self):
-        # EL7411 historically ignores the EL72XX rated-current override.
-        startup = Startup(I_NOM_MA=3000)
+        startup = Startup()
         startup.component(QMOT, "EL7411")
         for value in ("0x11,9000,4", "0x12,3470,4", "0x19,120,2", "0x30,720,4",
                       "0x2F,24000,4"):
@@ -281,6 +280,15 @@ class CurrentValidationTests(unittest.TestCase):
         for name in ("MOT_I_NOM_MA", "MOT_L_COIL", "BLDC_L_COIL_SDO", "MOT_R_COIL_MOHM",
                      "MOT_VELO_LIM", "MOT_U_NOM_MV"):
             self.assertNotIn(name, startup.env)
+
+    def test_el7411_maximum_and_nominal_override_are_independent(self):
+        for macros, nominal in (({}, 3470), ({"I_NOM_MA": 3000}, 3000)):
+            with self.subTest(macros=macros):
+                startup = Startup(I_MAX_MA=2500, **macros)
+                startup.component(QMOT, "EL7411")
+                self.assertIn("Cfg.EcAddSdo(0,0x8011,0x11,2500,4)", startup.writes)
+                self.assertIn(f"Cfg.EcAddSdo(0,0x8011,0x12,{nominal},4)", startup.writes)
+                self.assertEqual(startup.env["MOT_I_NOM_MA"], "3470")
 
     def test_bldc_supports_legacy_microhenries_and_requires_motor_data(self):
         startup = Startup()
