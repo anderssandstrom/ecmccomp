@@ -5,7 +5,7 @@
 #-d   \details Parametrization of EL7411
 #-d   \author Anders Sandström
 #-d   \file
-#-d   \note Max current= 5 A
+#-d   \note Continuous output current = 4.5 A RMS without fan
 #-d   \note Max voltage= 48 V
 #-d   \param MACROS         (optional) Special macros, depending on component/slave type:
 #-d          BLDC    
@@ -28,10 +28,12 @@
 epicsEnvSet(SLAVE_TYPE,"BLDC")
 
 #- Supported macros
-epicsEnvSet(SUPP_MACROS,"I_MAX_MA,U_NOM_MV,INV_DIR,CURR_TI,CURR_KP,VELO_KP,VELO_TI,COMMUT_TIME,COMMUT_TYPE")
+epicsEnvSet(SUPP_MACROS,"I_MAX_MA,U_NOM_MV,INV_DIR,CURR_TI,CURR_KP,VELO_KP,VELO_TI,COM_TIME,COM_TYPE,COMMUT_TIME,COMMUT_TYPE")
 
-#- Currents
+#- Current objects use peak amplitude. Retain the existing conservative
+#- 9000 mA maximum and express the 4500 mA RMS continuous rating as peak.
 epicsEnvSet(DRV_I_MAX_MA,9000)
+epicsEnvSet(DRV_I_NOM_MA,6363)
 
 #- Voltage
 epicsEnvSet(DRV_U_MAX_MV,48000)

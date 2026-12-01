@@ -17,7 +17,7 @@ ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x11,${I_MAX_MA_VALID},4)"
 epicsEnvUnset(I_MAX_MA_VALID)
 
 #- Motor rated current
-ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x12,${I_NOM_MA=${MOT_I_NOM_MA}},4)"
+ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x12,${I_NOM_MA_VALID},4)"
 epicsEnvUnset(MOT_I_NOM_MA)
 epicsEnvUnset(I_NOM_MA)
 

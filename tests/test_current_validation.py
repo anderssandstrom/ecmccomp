@@ -1,0 +1,295 @@
+"""Exercise configuration scripts offline, with no IOC or EtherCAT master."""
+
+import csv
+import math
+from pathlib import Path
+import re
+import shlex
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = {path.name: path for folder in ("drive_slaves", "motors", "scripts")
+           for path in (ROOT / folder).rglob("*.cmd")}
+GENERIC = "Motor-Generic-2Phase-Stepper"
+QMOT = "Motor-QMot-4208-61-04-013-DS"
+
+
+class ConfigurationError(Exception):
+    pass
+
+
+class Startup:
+    """Interpret the small set of startup commands used by these tests."""
+
+    def __init__(self, **macros):
+        self.env = {"ecmccomp_DIR": "", "COMP_S_ID": "0", "SCRIPTEXEC": "iocshLoad"}
+        self.env.update({name: str(value) for name, value in macros.items()})
+        self.writes = []
+
+    def expand(self, text):
+        while match := re.search(r"\$[({]", text):
+            stack = []
+            split = None
+            for index in range(match.start(), len(text)):
+                if text[index:index + 2] in ("${", "$("):
+                    stack.append("}" if text[index + 1] == "{" else ")")
+                elif text[index] == stack[-1]:
+                    stack.pop()
+                    if not stack:
+                        break
+                elif text[index] == "=" and len(stack) == 1 and split is None:
+                    split = index
+            else:
+                raise AssertionError(f"Unterminated macro: {text}")
+            name = self.expand(text[match.end():split if split is not None else index])
+            if name in self.env:
+                value = self.env[name]
+            elif split is not None:
+                value = self.expand(text[split + 1:index])
+            else:
+                raise AssertionError(f"Unresolved macro {name}: {text}")
+            text = text[:match.start()] + value + text[index + 1:]
+        return text
+
+    @staticmethod
+    def calculate(expression):
+        expression = re.sub(r"(?<![<>=!])=(?!=)", "==", expression).replace("^", "**")
+        # The input is an expression from a tracked command file and test fixtures.
+        functions = {"floor": math.floor, "ceil": math.ceil, "sqrt": math.sqrt,
+                     "log": math.log, "max": max, "pow": pow}
+        return eval(expression, {"__builtins__": {}}, functions)
+
+    def run(self, script):
+        for raw in SCRIPTS[script].read_text().splitlines():
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            # After expanding only the command prefix, skip disabled commands.
+            if raw.startswith("${"):
+                prefix, rest = raw.split("}", 1)
+                raw = (self.expand(prefix + "}") + rest).lstrip()
+                if raw.startswith("#"):
+                    continue
+            line = self.expand(raw).strip()
+            if line.startswith("<"):
+                self.run(line[1:].strip())
+                continue
+            if line.startswith("iocshLoad "):
+                args = shlex.split(line)
+                if args[1] != "Festo-CMMT-ST_ReInit.cmd":
+                    self.run(args[1])
+                continue
+            if line.startswith("ecmcConfig"):
+                self.writes.append(shlex.split(line)[1])
+                continue
+            if line.startswith("ecmcFileExist"):
+                continue
+            if line.startswith("epicsEnvUnset "):
+                self.env.pop(line.split()[1], None)
+                continue
+
+            parsed = re.fullmatch(r"(\w+)\((.*)\)", line)
+            if parsed is None:
+                raise AssertionError(f"Unexpected command: {line}")
+            command, args = parsed.groups()
+            args = [arg.strip() for arg in next(csv.reader([args], skipinitialspace=True))] if args else []
+            if command == "epicsEnvSet":
+                self.env[args[0]] = args[1]
+            elif command == "epicsEnvUnset":
+                self.env.pop(args[0], None)
+            elif command == "ecmcEpicsEnvSetCalcTernary":
+                try:
+                    result = self.calculate(args[1])
+                except (SyntaxError, NameError):
+                    continue  # ECMC leaves the destination unset on compile errors.
+                self.env[args[0]] = args[2] if result else args[3]
+            elif command == "ecmcEpicsEnvSetCalc":
+                fmt = {"%lf": "%f"}.get(args[2], args[2]) if len(args) == 3 else "%d"
+                value = self.calculate(args[1])
+                self.env[args[0]] = fmt % (int(value) if fmt.endswith(("x", "d")) else value)
+            elif command == "ecmcIf":
+                result = self.calculate(args[0])
+                self.env["IF_TRUE"] = "" if result else "#-"
+                self.env["IF_FALSE"] = "#-" if result else ""
+            elif command == "ecmcEndIf":
+                self.env.pop("IF_TRUE")
+                self.env.pop("IF_FALSE")
+            elif command == "ecmcExit":
+                raise ConfigurationError(args[0])
+            else:
+                raise AssertionError(f"Unexpected command: {line}")
+
+    def component(self, motor, drive):
+        self.run(motor + ".cmd")
+        kind = self.env["COMP_TYPE"]
+        self.run(f"{drive}_{kind}.cmd")
+        self.run("validateGeneric.cmd")
+        self.run(f"validate{kind}.cmd")
+        self.run(f"{self.env['SLAVE_SCRIPT']}_{kind}.cmd")
+
+    def cleanup(self):
+        self.run(f"cleanup{self.env['COMP_TYPE']}.cmd")
+        self.run("cleanupGeneric.cmd")
+
+
+class CurrentValidationTests(unittest.TestCase):
+    def reject(self, startup, motor, drive, message):
+        count = len(startup.writes)
+        with self.assertRaisesRegex(ConfigurationError, message):
+            startup.component(motor, drive)
+        self.assertEqual(len(startup.writes), count)
+
+    def test_apply_component_requires_comp(self):
+        startup = Startup()
+        with self.assertRaisesRegex(ConfigurationError, "COMP is required"):
+            startup.run("applyComponent.cmd")
+        self.assertEqual(startup.writes, [])
+
+    def test_step_direction_checks_resolution_before_division(self):
+        startup = Startup(FREQ_RES=0)
+        with self.assertRaisesRegex(ConfigurationError, "FREQ_RES"):
+            startup.run("EL252X_SDOS_STEP_DIR.cmd")
+        self.assertEqual(startup.writes, [])
+
+    def test_ipos_gain_conversion_handles_zero(self):
+        for gain, expected_mantissa, expected_exponent in (
+            (0, "0000", "0000"), (2, "7fff", "0001"),
+        ):
+            with self.subTest(gain=gain):
+                startup = Startup(IN_VAL=gain)
+                startup.run("IPOSXXXX_recalc_data_log_format.cmd")
+                self.assertEqual(startup.env["IPOS_OUT_VAL"], expected_mantissa)
+                self.assertEqual(startup.env["IPOS_OUT_EXP"], expected_exponent)
+        with self.assertRaisesRegex(ConfigurationError, "IN_VAL"):
+            Startup().run("IPOSXXXX_recalc_data_log_format.cmd")
+        self.reject(Startup(I_MAX_MA=2000, I_STDBY_MA=0), GENERIC, "IPOS4808", "CURR_KP")
+
+    def test_default_stepper_macros(self):
+        startup = Startup()
+        startup.component("Motor-OrientalMotor-PK267JB-Series", "EL7037")
+        self.assertIn("Cfg.EcAddSdo(0,0x8010,0x1,1500,2)", startup.writes)
+        self.assertIn("Cfg.EcAddSdo(0,0x8010,0x2,600,2)", startup.writes)
+        self.assertEqual(startup.env["MOT_I_MAX_MA"], "2000")
+
+    def test_missing_and_invalid_stepper_values(self):
+        for run, standby, message in (
+            (None, 0, "I_MAX_MA"), (0, 0, "I_MAX_MA"), (-1, 0, "I_MAX_MA"),
+            ("", 0, "I_MAX_MA"), ("invalid", 0, "I_MAX_MA"), (0.5, 0, "I_MAX_MA"),
+            (1000, None, "I_STDBY_MA"), (1000, -1, "I_STDBY_MA"),
+            (1000, 1001, "exceeds run current"),
+        ):
+            with self.subTest(run=run, standby=standby):
+                macros = {name: value for name, value in
+                          (("I_MAX_MA", run), ("I_STDBY_MA", standby)) if value is not None}
+                self.reject(Startup(**macros), GENERIC, "N6", message)
+
+    def test_stepper_drive_limits(self):
+        for drive, limit in (("EL7031", 1500), ("EL7037", 1500), ("EL7041", 5000),
+                             ("EL7047", 5000), ("EP7041-3102", 5000), ("N6", 6000),
+                             ("Festo-CMMT-ST", 8000), ("IPOS4808", 8000)):
+            with self.subTest(drive=drive):
+                self.reject(Startup(I_MAX_MA=limit + 1, I_STDBY_MA=0),
+                            GENERIC, drive, "drive limit")
+
+    def test_el7062_fan_boundaries_and_older_ecmccfg(self):
+        for fan, limit in ((None, 5000), (0, 5000), (1, 6000)):
+            for increment in (0, 1):
+                with self.subTest(fan=fan, increment=increment):
+                    startup = Startup(I_MAX_MA=limit + increment, I_STDBY_MA=0,
+                                      R_COIL_MOHM=1200, L_COIL_UH=1770,
+                                      FAN=1, ECMC_EC_SLAVE_NUM=5, COMP_S_ID=7)
+                    if fan is not None:
+                        startup.env["ECMC_S7_EL7062_FAN"] = str(fan)
+                    if increment:
+                        self.reject(startup, GENERIC, "EL7062", "drive limit")
+                    else:
+                        startup.component(GENERIC, "EL7062")
+                        self.assertIn(f"Cfg.EcAddSdo(7,0x8011,0x34,{limit},4)", startup.writes)
+                        self.assertIn("Cfg.EcAddSdo(7,0x8010,0x72,0,2)", startup.writes)
+
+    def test_mixed_el7062_slaves_and_cleanup(self):
+        startup = Startup(ECMC_S2_EL7062_FAN=1, ECMC_S3_EL7062_FAN=0)
+        for slave, channel, current in ((2, 2, 6000), (3, 1, 5000), (2, 1, 6000)):
+            startup.env.update(COMP_S_ID=str(slave), CH_ID=str(channel),
+                               I_MAX_MA=str(current), I_STDBY_MA="1000",
+                               R_COIL_MOHM="1200", L_COIL_UH="1770")
+            startup.component(GENERIC, "EL7062")
+            sdo_index = "0x8111" if channel == 2 else "0x8011"
+            self.assertIn(f"Cfg.EcAddSdo({slave},{sdo_index},0x34,{current},4)", startup.writes)
+            startup.cleanup()
+            for name in ("DRV_I_MAX_MA", "I_MAX_MA", "I_MAX_MA_VALID", "I_STDBY_MA",
+                         "I_STDBY_MA_VALID", "STDBY_CURR_PPK", "SDO_INDEX", "CH_ID_X"):
+                self.assertNotIn(name, startup.env)
+            self.assertEqual(startup.env["ECMC_S2_EL7062_FAN"], "1")
+            self.assertEqual(startup.env["ECMC_S3_EL7062_FAN"], "0")
+
+    def test_missing_coil_data_and_invalid_channel(self):
+        self.reject(Startup(I_MAX_MA=5000, I_STDBY_MA=0), GENERIC, "EL7062", "R_COIL_MOHM")
+        self.reject(Startup(I_MAX_MA=5000, I_STDBY_MA=0, R_COIL_MOHM=100),
+                    GENERIC, "EL7062", "L_COIL_UH")
+        self.reject(Startup(CH_ID=0), GENERIC, "EL7062", "CH_ID")
+
+    def test_n6_standby_value_and_optional_macros(self):
+        for standby, per_mille in ((0, 0), (1800, 300), (6000, 1000)):
+            with self.subTest(standby=standby):
+                startup = Startup(I_MAX_MA=6000, I_STDBY_MA=standby)
+                startup.component(GENERIC, "N6")
+                self.assertIn("Cfg.EcAddSdo(0,0x6075,0x00,6000,4)", startup.writes)
+                self.assertIn(f"Cfg.EcAddSdo(0,0x3219,0x03,{per_mille},2)", startup.writes)
+
+    def test_festo_current_scaling(self):
+        startup = Startup(I_MAX_MA=4000, I_STDBY_MA=0, R_COIL_MOHM=1000, L_COIL_UH=1000)
+        startup.component(GENERIC, "Festo-CMMT-ST")
+        self.assertIn("Cfg.EcAddSdoDT(0,0x216C,0x4,2.828427,F32)", startup.writes)
+        self.assertIn("Cfg.EcAddSdoDT(0,0x219C,0x17,0.000000,F32)", startup.writes)
+
+    def test_servo_derating_preserves_nominal_current(self):
+        startup = Startup(I_MAX_MA=2500)
+        startup.component("Motor-Beckhoff-AM8112-XFX1", "EL7211_OCT")
+        self.assertIn("Cfg.EcAddSdo(0,0x8011,0x11,2500,4)", startup.writes)
+        self.assertIn("Cfg.EcAddSdo(0,0x8011,0x12,4500,4)", startup.writes)
+        self.assertEqual(startup.env["MOT_I_MAX_MA"], "16500")
+        startup.cleanup()
+        self.assertNotIn("I_NOM_MA_VALID", startup.env)
+
+    def test_servo_current_limits_and_compatibility(self):
+        self.reject(Startup(I_MAX_MA=9001), "Motor-Beckhoff-AM8112-XFX1", "EL7211_OCT",
+                    "drive maximum")
+        self.reject(Startup(I_MAX_MA=0), "Motor-Beckhoff-AM8112-XFX1", "EL7211_OCT",
+                    "positive integer")
+        self.reject(Startup(), "Motor-Beckhoff-AM8113-XFX1", "EL7211_OCT",
+                    "continuous rating")
+        startup = Startup(I_MAX_MA=4400)
+        startup.component("Motor-Beckhoff-AM8113-XFX1", "EL7211_OCT")
+        self.assertIn("Cfg.EcAddSdo(0,0x8011,0x12,4650,4)", startup.writes)
+
+    def test_bldc_nameplate_and_inductance(self):
+        startup = Startup()
+        startup.component(QMOT, "EL7411")
+        for value in ("0x11,9000,4", "0x12,3470,4", "0x19,120,2", "0x30,720,4",
+                      "0x2F,24000,4"):
+            self.assertIn(f"Cfg.EcAddSdo(0,0x8011,{value})", startup.writes)
+        self.assertEqual(startup.env["MOT_I_MAX_MA"], "10600")
+        startup.cleanup()
+        for name in ("MOT_I_NOM_MA", "MOT_L_COIL", "BLDC_L_COIL_SDO", "MOT_R_COIL_MOHM",
+                     "MOT_VELO_LIM", "MOT_U_NOM_MV"):
+            self.assertNotIn(name, startup.env)
+
+    def test_bldc_supports_legacy_microhenries_and_requires_motor_data(self):
+        startup = Startup()
+        startup.run(QMOT + ".cmd")
+        startup.run("EL7411_BLDC.cmd")
+        del startup.env["MOT_L_COIL"]
+        with self.assertRaisesRegex(ConfigurationError, "winding inductance"):
+            startup.run("validateBLDC.cmd")
+        startup.env["MOT_L_COIL_UH"] = "1500"
+        startup.run("validateBLDC.cmd")
+        self.assertEqual(startup.env["BLDC_L_COIL_SDO"], "150")
+        del startup.env["MOT_R_COIL_MOHM"]
+        with self.assertRaisesRegex(ConfigurationError, "MOT_R_COIL_MOHM"):
+            startup.run("validateBLDC.cmd")
+        self.assertEqual(startup.writes, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

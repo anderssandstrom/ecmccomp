@@ -5,34 +5,22 @@
 #-d   \author Anders Sandström
 #-d   \file
 
-#-===== Validate currents ===
+< ${ecmccomp_DIR}validateEL72XX_XXX_SERVO.cmd
 
-#- Reduce allowed motor current if drive cannot support the current
-ecmcEpicsEnvSetCalcTernary(MOT_I_MAX_MA,"${MOT_I_MAX_MA}>${DRV_I_MAX_MA}",${DRV_I_MAX_MA},${MOT_I_MAX_MA})
-
-#- Run current
-epicsEnvSet(I_MAX_MA_VALID, ${I_MAX_MA=${MOT_I_MAX_MA}})
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}>${MOT_I_MAX_MA}","", "#-")
-${DIE}ecmcExit Error: Current setting too high for motor
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}>${DRV_I_MAX_MA}","", "#-")
-${DIE}ecmcExit Error: Current setting too high for drive
-
-#- Ensure I_MAX_MA <= MOT_I_MAX_MA
-ecmcEpicsEnvSetCalcTernary(I_MAX_MA_VALID,"${I_MAX_MA_VALID}>${MOT_I_MAX_MA}",${MOT_I_MAX_MA},${I_MAX_MA_VALID})
-
-#-===== Validate voltage ===
-
-#- Reduce the allowed motor voltage if drive cannot support the voltage
-ecmcEpicsEnvSetCalcTernary(MOT_U_MAX_MV,"${MOT_U_MAX_MV}>${DRV_U_MAX_MV}",${DRV_U_MAX_MV},${MOT_U_MAX_MV})
-
-epicsEnvSet(U_NOM_MV_VALID, ${U_NOM_MV=${MOT_U_MAX_MV}})
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${U_NOM_MV_VALID}>${MOT_U_MAX_MV}","", "#-")
-${DIE}ecmcExit Error: Voltage setting too high for motor
-
+#- MOT_L_COIL is in mH for BLDC. Accept the legacy alternative in uH.
+epicsEnvSet(BLDC_INDUCTANCE_MH,"${MOT_L_COIL=${MOT_L_COIL_UH=-1000}/1000}")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"(${BLDC_INDUCTANCE_MH})>=0.2 and (${BLDC_INDUCTANCE_MH})<=655.35","#-","")
+${DIE=}ecmcExit("Error: EL7411 requires winding inductance from 0.2 to 655.35 mH in MOT_L_COIL, or the equivalent in MOT_L_COIL_UH")
+ecmcEpicsEnvSetCalc(BLDC_L_COIL_SDO,"(${BLDC_INDUCTANCE_MH})*100","%d")
+epicsEnvUnset(BLDC_INDUCTANCE_MH)
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${MOT_R_COIL_MOHM=0}>0 and ${MOT_R_COIL_MOHM=0}<=2147483647","#-","")
+${DIE=}ecmcExit("Error: EL7411 requires a positive MOT_R_COIL_MOHM (mOhm) within the SDO range")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${MOT_VELO_LIM=0}>0 and ${MOT_VELO_LIM=0}<=2147483647","#-","")
+${DIE=}ecmcExit("Error: EL7411 requires a positive MOT_VELO_LIM (rpm) within the SDO range")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${MOT_THERM_CONST=0}>0 and ${MOT_THERM_CONST=0}<=65535","#-","")
+${DIE=}ecmcExit("Error: EL7411 requires a positive MOT_THERM_CONST (0.1 s) within the SDO range")
 epicsEnvUnset(DIE)
