@@ -5,7 +5,7 @@
 #-d   \author Anders Sandström
 #-d   \file
 
-#-===== Validate CHANNEL ===
-ecmcEpicsEnvSetCalcTernary(DIE,"${CH_ID=1}>${SLAVE_CHANNELS}","", "#-")
-${DIE}ecmcExit Error: CHANNEL out of range (not supported by the slave). 
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${CH_ID=1}>=1 and ${CH_ID=1}<=${SLAVE_CHANNELS=0} and floor(${CH_ID=1})=${CH_ID=1}","#-","")
+${DIE=}ecmcExit("Error: CH_ID must be an integer within the slave channel range")
 epicsEnvUnset(DIE)

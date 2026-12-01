@@ -5,75 +5,46 @@
 #-d   \author Anders Sandström
 #-d   \file
 
-#-===== Validate HW_DESC matches component ===
-ecmcEpicsEnvSetCalcTernary(DIE,"'2PH_STEPPER' in '${SLAVE_TYPE}'","#-", "")
-${DIE}ecmcExit Error: Component and slave do not match
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"'2PH_STEPPER' in '${SLAVE_TYPE=}'","#-","")
+${DIE=}ecmcExit("Error: Component and slave do not match")
 
-#-===== Validate currents ===
-#- =========== Max current ============
+#- Keep the motor rating. For a named motor, default to the lower rating.
+#- The generic motor uses -1 and requires an explicit run current.
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${DRV_I_MAX_MA=0}>0 and (${MOT_I_MAX_MA=-1}= -1 or ${MOT_I_MAX_MA=-1}>0)","#-","")
+${DIE=}ecmcExit("Error: Invalid stepper motor or drive current rating")
+ecmcEpicsEnvSetCalcTernary(STEPPER_RUN_DEFAULT,"${MOT_I_MAX_MA=-1}>${DRV_I_MAX_MA}",${DRV_I_MAX_MA},${MOT_I_MAX_MA=-1})
+epicsEnvSet(I_MAX_MA_VALID,"${I_MAX_MA=${STEPPER_RUN_DEFAULT}}")
+epicsEnvUnset(STEPPER_RUN_DEFAULT)
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID=0}>=1 and floor(${I_MAX_MA_VALID=0})=${I_MAX_MA_VALID=0}","#-","")
+${DIE=}ecmcExit("Error: I_MAX_MA run current must be a positive integer in mA")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}<=${DRV_I_MAX_MA}","#-","")
+${DIE=}ecmcExit("Error: I_MAX_MA run current exceeds the drive limit")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${MOT_I_MAX_MA=-1}= -1 or ${I_MAX_MA_VALID}<=${MOT_I_MAX_MA=-1}","#-","")
+${DIE=}ecmcExit("Error: I_MAX_MA run current exceeds the motor rating")
 
-#- Override MOT_I_MAX_MA if generic cfg
-ecmcIf("${MOT_I_MAX_MA}=-1")
-${IF_TRUE}epicsEnvSet(MOT_I_MAX_MA,$(I_MAX_MA=-1))
-ecmcEndIf()
+epicsEnvSet(I_STDBY_MA_VALID,"${I_STDBY_MA=${MOT_I_STDBY_MA=-1}}")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${I_STDBY_MA_VALID=-1}>=0 and floor(${I_STDBY_MA_VALID=-1})=${I_STDBY_MA_VALID=-1}","#-","")
+${DIE=}ecmcExit("Error: I_STDBY_MA standby current must be a non-negative integer in mA")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${I_STDBY_MA_VALID}<=${I_MAX_MA_VALID}","#-","")
+${DIE=}ecmcExit("Error: I_STDBY_MA standby current exceeds run current")
 
-#- Reduce allowed motor current if drive cannot support the current
-ecmcEpicsEnvSetCalcTernary(MOT_I_MAX_MA,"${MOT_I_MAX_MA}>${DRV_I_MAX_MA}",${DRV_I_MAX_MA},${MOT_I_MAX_MA})
+ecmcEpicsEnvSetCalc(I_MAX_MA_VALID,"${I_MAX_MA_VALID}","%d")
+ecmcEpicsEnvSetCalc(I_STDBY_MA_VALID,"${I_STDBY_MA_VALID}","%d")
 
-epicsEnvSet(I_MAX_MA_VALID, ${I_MAX_MA=${MOT_I_MAX_MA}})
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}>${MOT_I_MAX_MA}","", "#-")
-${DIE}ecmcExit Error: Current setting too high for motor
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_MAX_MA_VALID}>${DRV_I_MAX_MA}","", "#-")
-${DIE}ecmcExit Error: Current setting too high for drive
-
-#- Ensure I_MAX_MA <= MOT_I_MAX_MA
-ecmcEpicsEnvSetCalcTernary(I_MAX_MA_VALID,"${I_MAX_MA_VALID}>${MOT_I_MAX_MA}",${MOT_I_MAX_MA},${I_MAX_MA_VALID})
-
-ecmcIf("${I_MAX_MA_VALID}<0")
-${IF_TRUE} ecmcExit I_MAX_MA_VALID not valid, please specify a correct current
-ecmcEndIf()
-
-#- =========== Stdby current ============
-epicsEnvSet(I_STDBY_MA_VALID, ${I_STDBY_MA=${MOT_I_STDBY_MA}})
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_STDBY_MA_VALID}>${MOT_I_MAX_MA}","", "#-")
-${DIE}ecmcExit Error: Standby Current setting too high for motor
-
-#- Die if to high current
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_STDBY_MA_VALID}>${DRV_I_MAX_MA}","", "#-")
-${DIE}ecmcExit Error: Standby Current setting too high for drive
-
-#- Die if I_STDBY_MA_VALID > I_MAX_MA_VALID
-ecmcEpicsEnvSetCalcTernary(DIE,"${I_STDBY_MA_VALID}>${I_MAX_MA_VALID}","", "#-")
-${DIE}ecmcExit Error: Standby Current setting higher than run current
-
-#- Ensure I_STDBY_MA <= I_MAX_MA
-ecmcEpicsEnvSetCalcTernary(I_STDBY_MA_VALID,"${I_STDBY_MA_VALID}>${I_MAX_MA_VALID}",${I_MAX_MA_VALID},${I_STDBY_MA_VALID})
-
-ecmcIf("${I_STDBY_MA_VALID}<0")
-${IF_TRUE} ecmcExit I_STDBY_MA_VALID not valid, please specify a correct standby current
-ecmcEndIf()
-
-#- =========== Voltage ============
-
-#- Reduce the allowed motor voltage if drive cannot support the voltage
-ecmcEpicsEnvSetCalcTernary(MOT_U_MAX_MV,"${MOT_U_MAX_MV}>${DRV_U_MAX_MV}",${DRV_U_MAX_MV},${MOT_U_MAX_MV})
-
-epicsEnvSet(U_NOM_MV, ${U_NOM_MV=${MOT_U_MAX_MV}})
-
-#- Die if to high voltage
-ecmcEpicsEnvSetCalcTernary(DIE,"${U_NOM_MV}>${MOT_U_MAX_MV}","", "#-")
-${DIE}ecmcExit Error: Nominal voltage too high for motor
-
-#- ecmcEpicsEnvSetCalcTernary(DIE,"${U_NOM_MV}>${DRV_U_MAX_MV}","", "#-")
-#- ${DIE}ecmcExit Error: Nominal voltage too high for drive
-
-#- Ensure U_NOM_MV <= DRV_U_MAX_MV
-ecmcEpicsEnvSetCalcTernary(U_NOM_MV_VALID,"${U_NOM_MV}>${DRV_U_MAX_MV}",${DRV_U_MAX_MV},${U_NOM_MV})
-
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${MOT_U_MAX_MV=0}>0 and ${DRV_U_MAX_MV=0}>0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid motor or drive voltage rating")
+ecmcEpicsEnvSetCalcTernary(STEPPER_VOLTAGE_DEFAULT,"${MOT_U_MAX_MV}>${DRV_U_MAX_MV}",${DRV_U_MAX_MV},${MOT_U_MAX_MV})
+epicsEnvSet(U_NOM_MV_VALID,"${U_NOM_MV=${STEPPER_VOLTAGE_DEFAULT}}")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${U_NOM_MV_VALID=0}>0 and ${U_NOM_MV_VALID}<=${STEPPER_VOLTAGE_DEFAULT}","#-","")
+${DIE=}ecmcExit("Error: U_NOM_MV must be positive and within the motor and drive ratings")
+epicsEnvUnset(STEPPER_VOLTAGE_DEFAULT)
 epicsEnvUnset(DIE)

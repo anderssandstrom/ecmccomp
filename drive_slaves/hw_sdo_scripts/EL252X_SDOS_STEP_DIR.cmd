@@ -8,6 +8,14 @@
 #-d 
 #-d */
 
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${FREQ_RES=1}>=0.01","#-","")
+${DIE=}ecmcExit("Error: FREQ_RES must be at least 0.01")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${MAX_FREQ=10000}>0 and ${MAX_FREQ=10000}/${FREQ_RES=1}<=2^15","#-","")
+${DIE=}ecmcExit("Error: MAX_FREQ must be positive and MAX_FREQ/FREQ_RES must not exceed 32768")
+epicsEnvUnset(DIE)
+
 #- Adapt A/B on position set:
 #- If the counter value is set to "0", the C-track goes into
 #- the "high" state.
@@ -92,11 +100,6 @@ ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},${SDO_ADDRESS},0x10,0,1)"
 #- Setting 0 (default)
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},${SDO_ADDRESS},0x11,0,2)"
 
-#- Ensure that setting are resonable
-ecmcIf("${MAX_FREQ=10000}/${FREQ_RES=1}>2^15")
-${IF_TRUE}ecmcExit Error: MAX_FREQ/FREQ_RES must be less than 32768 (the setpoint is +-15bit)
-ecmcEndIf()
-
 #- Base frequency 1
 #- Setting 50000 (default)
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},${SDO_ADDRESS},0x12,${MAX_FREQ=10000},4)"
@@ -119,9 +122,6 @@ ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},${SDO_ADDRESS},0x15,0,2)"
 #- Frequency factor (Digitx 10mHz)
 #- Frequency factor (direct input, digit x 10mHz)
 #- Defualt setting 100
-ecmcIf("${FREQ_RES=1}<0.01")
-${IF_TRUE}ecmcExit Error: FREQ_RES minimum value is 0.01
-ecmcEndIf()
 ecmcEpicsEnvSetCalc(FREQ_RES_TEMP,"${FREQ_RES=1}*100","%d")
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},${SDO_ADDRESS},0x16,${FREQ_RES_TEMP=100},2)"
 epicsEnvUnset FREQ_RES

@@ -9,12 +9,16 @@
 
 
 #- =========== Resistance ============
-ecmcEpicsEnvSetCalcTernary(DIE,"${R_COIL_MOHM=${MOT_R_COIL_MOHM}} < 0","", "#-")
-${DIE}ecmcExit Error: Coil resistance invalid
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${R_COIL_MOHM=${MOT_R_COIL_MOHM=-1}}>=0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid R_COIL_MOHM coil resistance (mOhm)")
+epicsEnvUnset(DIE)
 
 #- =========== Inductance ============
-ecmcEpicsEnvSetCalcTernary(DIE,"${L_COIL_UH=${MOT_L_COIL_UH}} < 0","", "#-")
-${DIE}ecmcExit Error: Coil inductance invalid.
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${L_COIL_UH=${MOT_L_COIL_UH=-1}}>=0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid L_COIL_UH coil inductance (uH)")
+epicsEnvUnset(DIE)
 
 #- P1.80.0.0 Current controller amplification gain reactive current
 ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x2153,0x1,${I_CTRL_GAIN_REACT_CURR=20.0},F32)"
@@ -25,9 +29,8 @@ ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x2153,0x3,${I_CTRL_GAIN_ACT_CURR=2
 #- P1.83.0.0 Current controller integration constant active current
 ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x2153,0x4,${I_CTRL_INT_ACT_CURR=20000.0},F32)"
 
-#- Run current [A] 
-#- This is RMS setting in the drive so divide with 1.4 to get same as other drives
-ecmcEpicsEnvSetCalc(FESTO_TEMP_CURR,"${I_MAX_MA_VALID}/1000/1.4","%lf")
+#- Convert the run current from peak mA to RMS A.
+ecmcEpicsEnvSetCalc(FESTO_TEMP_CURR,"${I_MAX_MA_VALID}/1000/sqrt(2)","%lf")
 #- Rated [A]
 #-  0x216c:04, rwrwrw, float, 32 bit, "P1.7117.0.0_iRated"
 ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x216C,0x4,${FESTO_TEMP_CURR},F32)"
@@ -38,8 +41,8 @@ ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x216C,0x5,${FESTO_TEMP_CURR},F32)"
 
 #- Stanby current [A]
 #-  0x216c:14, rwrwrw, float, 32 bit, "P1.71424.0.0_continuousStandstillCurrentRated"
-#- This is RMS setting in the drive so divide with 1.4 to get same as other drives
-ecmcEpicsEnvSetCalc(FESTO_TEMP_CURR_STDBY,"${I_STDBY_MA_VALID} / 1000 / 1.4","%lf")
+#- Convert the standby current from peak mA to RMS A.
+ecmcEpicsEnvSetCalc(FESTO_TEMP_CURR_STDBY,"${I_STDBY_MA_VALID} / 1000 / sqrt(2)","%lf")
 ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x216C,0x14,${FESTO_TEMP_CURR_STDBY},F32)"
 
 #- P0.1209.0.0 mains voltage float
@@ -72,7 +75,7 @@ ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x219C,0x2,${FESTO_TEMP_CURR},F32)"
 
 #- Current reduction scaling factor []
 #-  0x219c:17, rwrwrw, float, 32 bit, "P1.4028.0.0"
-ecmcEpicsEnvSetCalc(FESTO_TEMP_CURR_SCALE,"${FESTO_TEMP_CURR_STDBY}/${FESTO_TEMP_CURR}","%lf")
+ecmcEpicsEnvSetCalc(FESTO_TEMP_CURR_SCALE,"${I_STDBY_MA_VALID}/${I_MAX_MA_VALID}","%lf")
 ecmcConfigOrDie "Cfg.EcAddSdoDT(${COMP_S_ID},0x219C,0x17,${FESTO_TEMP_CURR_SCALE},F32)"
 
 #- Current reduction delay time [s]

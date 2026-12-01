@@ -68,3 +68,4 @@ ecmcEndIf()
 
 #- Cleanup
 epicsEnvUnset(CH_ID_X)
+epicsEnvUnset(SDO_INDEX)
