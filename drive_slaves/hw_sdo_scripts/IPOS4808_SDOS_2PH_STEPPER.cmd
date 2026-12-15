@@ -87,12 +87,13 @@ epicsEnvUnset(IPOS_OUT_VAL)
 epicsEnvUnset(IPOS_OUT_EXP)
 
 #- ############ Max Current protection:
-#-  IMAXPROT at technosoft address 0x0295
+#-  IMAXPROT at Technosoft TML address 0x0297 (P091.055).
+#-  Current-controller protection threshold; TIMAXPROT is unchanged.
 #-  IMAXPROT is 150% of run current, at 1638 counts per ampere.
 ecmcEpicsEnvSetCalc(IPOS_CURR_PROT,"${I_MAX_MA_VALID}/1000*1.5*1638","%04x")
 
 #-  Write data IMAXPROT=0x1CCB (7371dec)
-epicsEnvSet("ECMC_TECHNOSOFT_ADR_HEX"          "0295")
+epicsEnvSet("ECMC_TECHNOSOFT_ADR_HEX"          "0297")
 epicsEnvSet("ECMC_TECHNOSOFT_DATA_HEX"         "${IPOS_CURR_PROT}")
 ${SCRIPTEXEC} ${ecmccfg_DIR}technosoftWriteGenericCfg.cmd
 epicsEnvUnset(IPOS_CURR_PROT)
