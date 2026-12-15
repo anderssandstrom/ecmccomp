@@ -1,5 +1,7 @@
 # ecmccomp: Components library for ecmc
 
+[![Component regression tests](https://github.com/anderssandstrom/ecmccomp/actions/workflows/component-regression.yml/badge.svg?branch=master)](https://github.com/anderssandstrom/ecmccomp/actions/workflows/component-regression.yml)
+
 This repo contains component configurations for ecmc. A component can be a motor, encoder or a special configuration.
 Component configurations/parameters are stored in engineering units in files. Only one file per component is needed.
 
@@ -39,16 +41,30 @@ ${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP=Over-Curr-Prot, CH_ID=2,  
 ```
 
 ## Apply a component to a slave
+
+The loader accepts the following arguments:
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `COMP` | Required | Component name without the .cmd suffix |
+| `COMP_S_ID` | Last slave added (`ECMC_EC_SLAVE_NUM`), otherwise 0 | Slave bus position |
+| `EC_COMP_TYPE` | `ECMC_EC_COMP_TYPE`, falling back to `ECMC_EC_HWTYPE` | Slave component-support type |
+| `CH_ID` | 1 | Channel on the slave |
+| `MACROS` | Empty | Comma-separated component/slave-specific overrides |
+
+Normally apply the component directly after adding the slave:
+
+```iocsh
+${SCRIPTEXEC} ${ecmccfg_DIR}addSlave.cmd "HW_DESC=EL7037"
+${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP=Motor-OrientalMotor-PK267JB-Parallel"
 ```
-#- Execute directly after addSlave.cmd then only COMP macro is needed:
-iocshLoad addSlave.cmd, "HW_DESC=EL7037"
-iocshLoad applyComponent.cmd "COMP=Motor-OrientalMotor-PK267JB-Parallel"
 
-#- Execute for a custom slave id then COMP_S_ID is needed:
-iocshLoad applyComponent.cmd "COMP_S_ID=12,EC_COMP_TYPE=EL7037,COMP=Motor-OrientalMotor-PK267JB-Parallel"
+To configure a previously added slave, specify both its bus position and
+component-support type. `HW_DESC` belongs to ecmccfg's `addSlave`, not
+to `applyComponent`:
 
-#- CH and custom macros to the cfg can be added
-iocshLoad applyComponent.cmd ",EC_COMP_TYPE=EL7037,COMP=Motor-OrientalMotor-PK267JB-Parallel,CH_ID=1,MACROS='I_MAX_MA=500,I_STDBY_MA=100'"
+```iocsh
+${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP_S_ID=12,EC_COMP_TYPE=EL7037,COMP=Motor-OrientalMotor-PK267JB-Parallel,CH_ID=1,MACROS='I_MAX_MA=1000,I_STDBY_MA=100'"
 ```
 
 ## Component types
@@ -154,21 +170,8 @@ epicsEnvSet(SLAVE_CHANNELS,"1")
 epicsEnvSet(SLAVE_TYPE,2PH_STEPPER)
 ```
 
-### BISS_C_ENC
-
-See `encoders/Encoder-Generic-BISS-C.cmd` and `encoder_slaves/` for
-component definitions and supported slave combinations.
 
 
-## Apply to a specific slave
-
-Use `COMP_S_ID` to select a previously added slave and `EC_COMP_TYPE` for
-its component-support type. `HW_DESC` belongs to ecmccfg's `addSlave`, not
-to `applyComponent`:
-
-```text
-${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP_S_ID=12,EC_COMP_TYPE=EL7037,COMP=Motor-OrientalMotor-PK267JB-Parallel,MACROS='I_MAX_MA=1000'"
-```
 
 ## Validation
 
@@ -180,9 +183,9 @@ The following validations are made for all components:
 
 ### Validation of 2PH_STEPPER components
 
-`I_MAX_MA` is the run current in whole milliamps. For a named motor it
+`I_MAX_MA` is the run current in positive whole milliamps. For a named motor it
 defaults to the lower of the motor and drive ratings. `I_STDBY_MA` defaults
-to the motor's standby current and must be between zero and the run current.
+to the motor's standby current and must be a whole number between zero and the run current.
 Supply both values for the generic motor. Explicit current and voltage
 settings outside the supported range stop component configuration before
 the drive settings are applied.
@@ -192,6 +195,20 @@ fan. The component looks up that slave's fan setting via `COMP_S_ID`.
 The limit is 6 A per channel with the fan and 5 A per channel when
 `FAN=0` or when an older ECMCCFG omits the setting. ECMCCFG also checks
 the combined current on versions with the terminal's startup sum check.
+
+### Technosoft iPOS4808 current protection
+
+The iPOS4808 configures the current-controller protection threshold
+(`IMAXPROT`) to 150% of the validated run current, using 1638 counts/A:
+
+```text
+IMAXPROT = I_MAX_MA_VALID / 1000 * 1.5 * 1638
+```
+
+The validated current is already in mA, so division by 1000 converts it to A.
+The separate run and standby current settings use 1638 counts/A without the
+1.5 multiplier. The protection conversion correction does not change those
+operating-current settings or `TIMAXPROT`.
 
 ### Validation of servo and BLDC components
 
@@ -214,71 +231,37 @@ object's 0.01 mH units.
 
 ## Nanotec N6 outputs
 
-Install matching versions of ecmccfg and ecmccomp. ecmccfg supplies the N6
-PDO mappings, records, panels and axis examples; ecmccomp supplies reusable
-SDO configuration. Apply the hardware first, the motor second, then output
-components before applying EtherCAT configuration.
+Use matching versions of ecmccfg and ecmccomp. ecmccfg provides PDO mappings,
+records, panels and axis examples; ecmccomp provides startup SDO configuration.
+Add the slave first, apply the motor component, then apply output components
+before applying EtherCAT configuration.
 
-### Position-related output
+- [Position-related output](docs/N6_position_output.md):
+  `Drive-Generic-PositionOutput`, requires `RAW_POS=1` and `INV_DIR=0`.
+  The documented direct position-output limit is 500 Hz.
+- [Software PWM output](docs/N6_pwm_output.md):
+  `Drive-Generic-PWMOutput`, 50–2000 Hz, 0–100% duty.
 
-```text
-${SCRIPTEXEC} ${ecmccfg_DIR}addSlave.cmd "HW_DESC=N6-1-1-1-S_OPT,OPT='RAW_POS=1,HOMING=1'"
-${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP=Motor-Generic-2Phase-Stepper,CH_ID=1,MACROS='I_MAX_MA=400,I_STDBY_MA=100,STEPS=200,INV_DIR=0'"
-${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP=Drive-Generic-PositionOutput,CH_ID=1,MACROS='FULL_STEPS=100,OUTPUT=1,ARM=0,N6_IO_24V=0'"
-```
+Both default to 5 V I/O and `ARM=0`. Outputs can coexist on different
+physical outputs if shared electrical and position-unit settings are
+compatible. Configure the motor before any output components; reapplying
+the motor afterwards is rejected. These components do not save to flash.
+Use ecmccfg's masked `PosOut01-Ena` through `PosOut03-Ena` PVs for arming.
 
-This component requires `RAW_POS=1` and `INV_DIR=0`. Fine `6063` feedback
-uses `positionActual01`; scaled `6064` uses `positionActualScaled01` for the
-drive-side output. Supported intervals are `10^n` times `1,2,4,8,16,32,64`,
-with `n=0..6`; this includes 1, 10, 40 and 100 full steps. Outputs on one
-drive must share the canonical position unit. The documented direct
-position-output limit is 500 Hz.
-
-See [N6 position output](docs/N6_position_output.md) for the full macro list,
-shared-unit rules, first-edge observations and firmware-specific feedback.
-
-### Software PWM output
-
-As an alternative to PositionOutput on output 1, after the same hardware
-and motor setup:
-
-```text
-${SCRIPTEXEC} ${ecmccomp_DIR}applyComponent.cmd "COMP=Drive-Generic-PWMOutput,CH_ID=1,MACROS='FREQUENCY_HZ=2000,DUTY_PERCENT=50,OUTPUT=1,PWM_ID=0,ARM=0,N6_IO_24V=0'"
-```
-
-PWM is time-based, not position-synchronous. Frequency accepts plain integer
-50..2000 Hz and duty accepts 0..100 percent. Physical outputs 1..3 and PWM
-generators 0/1 are selectable. Outputs sharing a generator must use the
-same frequency/duty. Frequency/duty use startup SDOs; no live SDO PVs or
-extra PDOs are supplied for those settings.
-
-See [N6 PWM output](docs/N6_pwm_output.md) for parameters, routing, the
-bench-reported configuration and the status of older lab snippets.
-
-### Shared settings and responsibilities
-
-Both output components default to **5 V** for the first output and
-`ARM=0`. Later outputs inherit the selected voltage. `N6_IO_24V=1` selects
-nominal 24 V/+UB_Logic; this also changes digital input thresholds, not the
-motor supply. `N6_INPUT_PULLUP` inherits the motor setting unless overridden.
-Use ecmccfg's masked `PosOut01-Ena` through `PosOut03-Ena` PVs to arm/disarm.
-
-PositionOutput and PWMOutput can coexist on different outputs, but reject
-competing claims on the same output or conflicting shared electrical
-settings. Configure all motor settings first; reapplying the motor after
-an output component is rejected. These components save nothing to flash.
-
-Hardware options `RAW_POS`, `HOMING`, `CAPTURE` and `ANALOG_IN` belong in
-`addSlave`'s `OPT`, not a component's `MACROS`. Homing sequence 26 and its
-automatic mode switching belong in the axis YAML. See the ecmccfg Hugo N6
-OPT guide and `examples/PSI/lab_setup/N6/` for runnable configurations.
+Hardware options such as `RAW_POS`, `HOMING`, `CAPTURE` and `ANALOG_IN`
+belong in addSlave's `OPT`, not component `MACROS`. See
+ecmccfg's `examples/PSI/lab_setup/N6/` for configurations.
 
 ## Extending and installing components
 
 The generic loader is `scripts/applyComponent.cmd`. It combines a component
 file with `<EC_COMP_TYPE>_<COMP_TYPE>.cmd`, validates the requested macros,
 runs the matching `validate<COMP_TYPE>.cmd`, applies the slave SDO script,
-and cleans up temporary macros. Follow an existing matching component when
+and cleans up temporary macros. Components that finish their own configuration
+can set `ECMC_COMP_EXIT_EARLY=1` to skip the normal slave/validation/SDO
+path; the loader clears the early-exit flag and still runs generic cleanup.
+This is not a way to bypass validation for normal motor components.
+Follow an existing matching component when
 adding a new type. Keep hardware PDO definitions and panels in ecmccfg.
 
 `GNUmakefile` installs the component and support scripts through directory
@@ -286,3 +269,27 @@ wildcards. Build/install the module with the site's normal EPICS module
 tools after adding scripts; updating ecmccfg alone does not install a new
 ecmccomp component. The N6 cross-repository command-capture tests are in
 ecmccfg under `tests/integration/`; they do not access hardware.
+
+## Regression tests
+
+Run the software-level regression tests locally with Python 3:
+
+```bash
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+```
+
+The [GitHub Actions workflow](.github/workflows/component-regression.yml)
+runs these tests on pushes, pull requests and manual dispatches using Python
+3.12. The [tests](tests/) exercise configuration scripts, including:
+
+- Stepper run and standby current limits, missing/invalid values and defaults.
+- Servo and BLDC nominal-current scaling and maximum-current derating.
+- EL7062 fan-dependent limits, per-slave isolation and older ecmccfg fallback.
+- Generated current SDO values for Beckhoff, Festo, Nanotec and Technosoft
+  drives, including the iPOS4808 protection conversion.
+- Encoder configuration, component cleanup, early exits and SDO queue failure.
+
+These tests check script behavior and generated configuration commands;
+they do not communicate with physical drives or verify actual motor current.
+Hardware commissioning and verification of motor and drive ratings remain
+necessary.
