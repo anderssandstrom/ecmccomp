@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = {path.name: path for folder in ("drive_slaves", "misc", "motors", "scripts")
+SCRIPTS = {path.name: path for folder in ("drive_slaves", "encoder_slaves", "encoders", "misc", "motors", "scripts")
            for path in (ROOT / folder).rglob("*.cmd")}
 GENERIC = "Motor-Generic-2Phase-Stepper"
 QMOT = "Motor-QMot-4208-61-04-013-DS"
@@ -64,13 +64,17 @@ class Startup:
         for raw in SCRIPTS[script].read_text().splitlines():
             if not raw.strip() or raw.lstrip().startswith("#"):
                 continue
-            # After expanding only the command prefix, skip disabled commands.
-            if raw.startswith("${"):
+            # Expand successive command prefixes, stopping at a comment.
+            while raw.startswith("${"):
                 prefix, rest = raw.split("}", 1)
                 raw = (self.expand(prefix + "}") + rest).lstrip()
                 if raw.startswith("#"):
-                    continue
-            line = self.expand(raw).strip()
+                    break
+            if raw.startswith("#"):
+                continue
+            line = self.expand(raw).strip().split(" #", 1)[0].rstrip()
+            if line == "ecmcExit":
+                raise ConfigurationError("ecmcExit")
             if line.startswith("<"):
                 self.run(line[1:].strip())
                 continue
@@ -112,8 +116,8 @@ class Startup:
                 self.env["IF_TRUE"] = "" if result else "#-"
                 self.env["IF_FALSE"] = "#-" if result else ""
             elif command == "ecmcEndIf":
-                self.env.pop("IF_TRUE")
-                self.env.pop("IF_FALSE")
+                self.env.pop("IF_TRUE", None)
+                self.env.pop("IF_FALSE", None)
             elif command == "ecmcExit":
                 raise ConfigurationError(args[0])
             else:
@@ -370,6 +374,119 @@ class CurrentValidationTests(unittest.TestCase):
                     else:
                         self.fail("Unexpected protection command: " + line)
                 self.assertEqual(writes, [("0297", "0084", expected)])
+
+
+    def test_el704x_current_writes_and_cleanup(self):
+        startup = Startup()
+        for drive, slave, run, standby in (
+            ("EL7041", 4, 1234, 321),
+            ("EL7047", 7, 2100, 0),
+            ("EP7041-3102", 9, 1500, 600),
+            ("EL7031", 12, 1000, 100),
+        ):
+            with self.subTest(drive=drive):
+                startup.env.update(COMP_S_ID=str(slave), I_MAX_MA=str(run),
+                                   I_STDBY_MA=str(standby), R_COIL_MOHM="1200",
+                                   L_COIL_UH="2000")
+                start = len(startup.writes)
+                startup.component(GENERIC, drive)
+                writes = startup.writes[start:]
+                self.assertEqual([w for w in writes if "0x8010,0x1," in w],
+                                 [f"Cfg.EcAddSdo({slave},0x8010,0x1,{run},2)"])
+                self.assertEqual([w for w in writes if "0x8010,0x2," in w],
+                                 [f"Cfg.EcAddSdo({slave},0x8010,0x2,{standby},2)"])
+                self.assertEqual(writes[-1], f"Cfg.EcSetSlaveSDOSettingsDone({slave},1,1)")
+                startup.cleanup()
+                for name in ("I_MAX_MA", "I_STDBY_MA", "I_MAX_MA_VALID", "I_STDBY_MA_VALID"):
+                    self.assertNotIn(name, startup.env)
+
+    def test_el7062_noninteger_standby_ratio(self):
+        for channel, motor_index, drive_index in ((1, "0x8011", "0x8010"),
+                                                   (2, "0x8111", "0x8110")):
+            startup = Startup(COMP_S_ID=8, CH_ID=channel, I_MAX_MA=3000,
+                              I_STDBY_MA=1000, R_COIL_MOHM=1200, L_COIL_UH=2000)
+            startup.component(GENERIC, "EL7062")
+            for index, sub, value, size in ((motor_index, "0x12", 3000, 4),
+                                             (motor_index, "0x34", 3000, 4),
+                                             (drive_index, "0x72", 333, 2)):
+                self.assertIn(f"Cfg.EcAddSdo(8,{index},{sub},{value},{size})", startup.writes)
+
+    def test_mo7221_current_writes(self):
+        startup = Startup(COMP_S_ID=6, I_MAX_MA=2500)
+        startup.component("Motor-Beckhoff-AM8112-XFX1", "MO7221_OCT")
+        self.assertIn("Cfg.EcAddSdo(6,0x8011,0x11,2500,4)", startup.writes)
+        self.assertIn("Cfg.EcAddSdo(6,0x8011,0x12,4500,4)", startup.writes)
+        self.assertFalse(any("0x8010,0x19," in w for w in startup.writes))
+
+    def test_festo_all_current_objects(self):
+        startup = Startup(COMP_S_ID=6, I_MAX_MA=4000, I_STDBY_MA=1000,
+                          R_COIL_MOHM=1000, L_COIL_UH=1000)
+        startup.component(GENERIC, "Festo-CMMT-ST")
+        for index, sub, value in (("0x216C", "0x4", "2.828427"),
+                                  ("0x2162", "0x5", "2.828427"),
+                                  ("0x216C", "0x5", "2.828427"),
+                                  ("0x219C", "0x2", "2.828427"),
+                                  ("0x216C", "0x14", "0.707107"),
+                                  ("0x219C", "0x17", "0.250000")):
+            self.assertIn(f"Cfg.EcAddSdoDT(6,{index},{sub},{value},F32)", startup.writes)
+
+    def test_ipos_operating_current_writes(self):
+        # Execute the actual operating-current block, without external helper.
+        script = SCRIPTS["IPOS4808_SDOS_2PH_STEPPER.cmd"].read_text()
+        block = script.split("#- Stepper current in open loop configuration", 1)[1]
+        block = block.splitlines()[1:]
+        for run, standby, expected_run, expected_standby in (
+            (1000, 0, 1638, 0), (3000, 200, 4914, 327), (8000, 800, 13104, 1310)):
+            startup = Startup(I_MAX_MA_VALID=run, I_STDBY_MA_VALID=standby,
+                              ECMC_EC_SLAVE_NUM=7, COMP_S_ID=7)
+            for raw in block:
+                if not raw.strip() or raw.lstrip().startswith("#"):
+                    continue
+                line = startup.expand(raw).strip()
+                if line.startswith("ecmcEpicsEnvSetCalc("):
+                    args = next(csv.reader([line.split("(", 1)[1][:-1]]))
+                    startup.env[args[0]] = args[2] % int(startup.calculate(args[1]))
+                elif line.startswith("ecmcConfigOrDie "):
+                    startup.writes.append(shlex.split(line)[1])
+                elif line.startswith("epicsEnvUnset("):
+                    startup.env.pop(line[len("epicsEnvUnset("):-1], None)
+                else:
+                    self.fail("Unexpected current command: " + line)
+            self.assertEqual(startup.writes, [
+                f"Cfg.EcAddSdo(7,0x2025,0x0,{expected_run},2)",
+                f"Cfg.EcAddSdo(7,0x2026,0x0,{expected_standby},2)",
+            ])
+
+    def test_encoder_mode_and_channel(self):
+        for kind, component, mode in (("SSI_ENC", "Encoder-Generic-SSI", 1),
+                                      ("BISS_C_ENC", "Encoder-Generic-BISS-C", 0)):
+            for channel, index in ((1, "0x8008"), (2, "0x8018")):
+                with self.subTest(kind=kind, channel=channel):
+                    startup = Startup(COMP_S_ID=5, CH_ID=channel, ST_BITS=24)
+                    startup.component(component, "EL5042")
+                    self.assertIn(f"Cfg.EcAddSdo(5,{index},0x18,{mode},1)", startup.writes)
+                    self.assertIn(f"Cfg.EcAddSdo(5,{index},0x16,24,1)", startup.writes)
+                    self.assertFalse(any("0x12," in w for w in startup.writes))
+
+    def test_incremental_encoder_touchprobes(self):
+        for channel, index, probe in ((1, "0x8008", "0x8001"),
+                                       (2, "0x8108", "0x8101")):
+            startup = Startup(COMP_S_ID=9, CH_ID=channel, ST_ENC_RES=2048,
+                              TP1_TRG="TPBI", TP2_TRG="INDEX")
+            startup.run("EL7062_SDOS_INC_ENC.cmd")
+            self.assertIn(f"Cfg.EcAddSdo(9,{index},0x13,2048,4)", startup.writes)
+            self.assertIn(f"Cfg.EcAddSdo(9,{probe},0x11,1,2)", startup.writes)
+            self.assertIn(f"Cfg.EcAddSdo(9,{probe},0x12,5,2)", startup.writes)
+
+    def test_early_exit_default_and_explicit_slave(self):
+        for explicit, expected in ((None, 4), (7, 7)):
+            startup = Startup(COMP="Generic-Ch-Not-Used", ECMC_EC_SLAVE_NUM=4)
+            if explicit is None:
+                del startup.env["COMP_S_ID"]
+            else:
+                startup.env["COMP_S_ID"] = str(explicit)
+            startup.run("applyComponent.cmd")
+            self.assertEqual(startup.writes, [f"Cfg.EcSetSlaveSDOSettingsDone({expected},1,1)"])
 
 
 if __name__ == "__main__":
