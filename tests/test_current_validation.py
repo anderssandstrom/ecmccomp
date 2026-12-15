@@ -334,5 +334,43 @@ class CurrentValidationTests(unittest.TestCase):
         self.assertEqual(startup.writes, [])
 
 
+    def test_ipos_protection_register_and_current_values(self):
+        # Exercise the actual protection block with a captured memory-write
+        # helper, independently of the external ECMCCFG installation.
+        script = SCRIPTS["IPOS4808_SDOS_2PH_STEPPER.cmd"].read_text()
+        block = script.split("#- ############ Max Current protection:", 1)[1]
+        block = block.split("#- ############ Speed controller:", 1)[0]
+        for current, expected in ((500, "04cc"), (1000, "0999"),
+                                  (2000, "1332"), (3000, "1ccb"),
+                                  (8000, "4cc8")):
+            with self.subTest(current=current):
+                startup = Startup(I_MAX_MA_VALID=current, ecmccfg_DIR="")
+                startup.env["ECMC_TECHNOSOFT_CFG_HEX"] = "0084"
+                writes = []
+                for raw in block.splitlines():
+                    line = raw.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    line = startup.expand(line)
+                    if line.startswith("iocshLoad "):
+                        self.assertEqual(line, "iocshLoad technosoftWriteGenericCfg.cmd")
+                        writes.append((startup.env["ECMC_TECHNOSOFT_ADR_HEX"],
+                                       startup.env["ECMC_TECHNOSOFT_CFG_HEX"],
+                                       startup.env["ECMC_TECHNOSOFT_DATA_HEX"]))
+                    elif line.startswith("ecmcEpicsEnvSetCalc("):
+                        args = next(csv.reader([line.split("(", 1)[1][:-1]],
+                                               skipinitialspace=True))
+                        startup.env[args[0]] = args[2] % int(startup.calculate(args[1]))
+                    elif line.startswith("epicsEnvSet("):
+                        args = shlex.split(line[len("epicsEnvSet("):-1])
+                        self.assertEqual(len(args), 2)
+                        startup.env[args[0]] = args[1]
+                    elif line.startswith("epicsEnvUnset("):
+                        startup.env.pop(line[len("epicsEnvUnset("):-1], None)
+                    else:
+                        self.fail("Unexpected protection command: " + line)
+                self.assertEqual(writes, [("0297", "0084", expected)])
+
+
 if __name__ == "__main__":
     unittest.main()
