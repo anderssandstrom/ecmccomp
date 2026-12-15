@@ -5,11 +5,11 @@
 #-d   \details Parametrization of EL7411
 #-d   \author Anders Sandström
 #-d   \file
-#-d   \note Max current= 5 A
+#-d   \note Continuous output current = 4.5 A RMS without fan
 #-d   \note Max voltage= 48 V
 #-d   \param MACROS         (optional) Special macros, depending on component/slave type:
 #-d          BLDC    
-#-d              I_MAX_MA     : Run current [mA] (Used to reduce max torque)
+#-d              I_MAX_MA     : Configured maximum current [mA peak]
 #-d              U_NOM_MV     : Supply voltage [mV]
 #-d              INV_DIR      : Invert motor direction (0 = not invert (default), 1 = invert dir)
 #-d              CURR_KP      : Current controller amplification gain [0.1V/A]
@@ -28,9 +28,10 @@
 epicsEnvSet(SLAVE_TYPE,"BLDC")
 
 #- Supported macros
-epicsEnvSet(SUPP_MACROS,"I_MAX_MA,U_NOM_MV,INV_DIR,CURR_TI,CURR_KP,VELO_KP,VELO_TI,COMMUT_TIME,COMMUT_TYPE")
+epicsEnvSet(SUPP_MACROS,"I_MAX_MA,U_NOM_MV,INV_DIR,CURR_TI,CURR_KP,VELO_KP,VELO_TI,COM_TIME,COM_TYPE,COMMUT_TIME,COMMUT_TYPE")
 
-#- Currents
+#- Current objects use peak amplitude. Retain the existing conservative
+#- 9000 mA configured maximum.
 epicsEnvSet(DRV_I_MAX_MA,9000)
 
 #- Voltage

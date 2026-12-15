@@ -55,6 +55,9 @@ class Shell:
             line = self.expand(raw).strip()
             if not line or line.startswith("#"):
                 continue
+            if line.startswith("< "):
+                self.run(line[2:].strip())
+                continue
             if line.startswith("ecmcExit"):
                 raise Rejected(line)
             if line.startswith(("ecmcConfigOrDie ", "ecmcConfig ")):
@@ -133,17 +136,19 @@ class CurrentTests(unittest.TestCase):
                 self.assertEqual(s.commands, [])
 
     def test_servo_bldc(self):
+        ratings = dict(MOT_I_NOM_MA=1500, MOT_VELO_LIM=3000,
+                       MOT_THERM_CONST=100, ecmccomp_DIR=SUP)
         for name in ("validateBLDC.cmd", "validateEL72XX_XXX_SERVO.cmd"):
             for env, expected in [({}, "2000"), (dict(I_MAX_MA=1000), "1000"),
                                   (dict(DRV_I_MAX_MA=1500), "1500")]:
                 with self.subTest(name=name, env=env):
-                    s = motor(**env)
+                    s = motor(**ratings, **env)
                     s.run(SUP + name)
                     self.assertEqual(s.env["I_MAX_MA_VALID"], expected)
             for current in (-1, 0, 2001):
                 with self.subTest(name=name, current=current):
                     with self.assertRaises(Rejected):
-                        motor(I_MAX_MA=current).run(SUP + name)
+                        motor(**ratings, I_MAX_MA=current).run(SUP + name)
 
     def test_fan_slave_isolation(self):
         s = motor(ECMC_S3_EL7062_FAN=1, ECMC_S4_EL7062_FAN=0)

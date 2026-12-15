@@ -24,8 +24,10 @@ epicsEnvSet(SLAVE_TYPE,"2PH_STEPPER")
 epicsEnvSet(SUPP_MACROS,"I_MAX_MA,I_STDBY_MA,U_NOM_MV,R_COIL_MOHM,L_COIL_UH,STEPS,INV_DIR")
 
 #- Currents
-# The EL7062 hardware descriptor records the installed fan per slave.
-ecmcEpicsEnvSetCalcTernary(DRV_I_MAX_MA,"${ECMC_S${COMP_S_ID}_EL7062_FAN=0}=1",6000,5000)
+#- Only the selected slave's ECMCCFG setting can enable the higher limit.
+#- Older ECMCCFG versions leave the per-slave setting undefined.
+epicsEnvUnset(DRV_I_MAX_MA)
+ecmcEpicsEnvSetCalcTernary(DRV_I_MAX_MA,"'${ECMC_S${COMP_S_ID}_EL7062_FAN=0}'=='1'",6000,5000)
 
 #- Voltage
 epicsEnvSet(DRV_U_MAX_MV,48000)

@@ -25,11 +25,17 @@ ecmcEpicsEnvSetCalcTernary(N6_MOTOR_BAD_IO,"'${N6_INPUT_PULLUP=0}'!='0' and '${N
 ${N6_MOTOR_BAD_IO}ecmcExit Error: N6_INPUT_PULLUP must be 0 (pull-down) or 1 (pull-up)
 epicsEnvUnset(N6_MOTOR_BAD_IO)
 
+#- Full-step count to electrical pole pairs: 1.8 deg/200 steps -> 50 pairs.
+#- Do the calculations before queuing any SDOs.
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${STEPS=${MOT_STEPS=200}}>=4 and ${STEPS=${MOT_STEPS=200}}<=262140 and floor(${STEPS=${MOT_STEPS=200}}/4)=${STEPS=${MOT_STEPS=200}}/4","#-","")
+${DIE=}ecmcExit("Error: N6 STEPS must be a positive multiple of four within the pole-pair SDO range")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalc(N6_POLE_PAIRS,"${STEPS=${MOT_STEPS=200}}/4","%d")
+ecmcEpicsEnvSetCalc(N6_STDBY_PPK,"${I_STDBY_MA_VALID}/${I_MAX_MA_VALID}*1000","%d")
+
 #- Open-loop stepper: 0x3202 bit 6=0 selects stepper, bit 0=0 selects OL.
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x3202,0x00,0,4)"
-
-#- Full-step count to electrical pole pairs: 1.8 deg/200 steps -> 50 pairs.
-ecmcEpicsEnvSetCalc(N6_POLE_PAIRS,"${STEPS=${MOT_STEPS=200}}/4","%d")
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x2030,0x00,${N6_POLE_PAIRS},2)"
 epicsEnvUnset(N6_POLE_PAIRS)
 
@@ -43,7 +49,6 @@ ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x3219,0x01,${I2T_MAX_MS=100},2)"
 
 #- Open-loop current reduction after standstill. 0x3219:03 is per-mille of
 #- rated current, not an absolute current value.
-ecmcEpicsEnvSetCalc(N6_STDBY_PPK,"${I_STDBY_MA_VALID}/${I_MAX_MA_VALID}*1000","%d")
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x3219,0x02,${CURR_RED_DLY_MS=1000},2)"
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x3219,0x03,${N6_STDBY_PPK},2)"
 epicsEnvUnset(N6_STDBY_PPK)

@@ -8,12 +8,16 @@
 #-d */
 
 #- =========== Resistance ============
-ecmcEpicsEnvSetCalcTernary(DIE,"${R_COIL_MOHM=${MOT_R_COIL_MOHM}} < 0","", "#-")
-${DIE}ecmcExit Error: Coil resistance invalid
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${R_COIL_MOHM=${MOT_R_COIL_MOHM=-1}}>=0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid R_COIL_MOHM coil resistance (mOhm)")
+epicsEnvUnset(DIE)
 
 #- =========== Inductance ============
-ecmcEpicsEnvSetCalcTernary(DIE,"${L_COIL_UH=${MOT_L_COIL_UH}} < 0","", "#-")
-${DIE}ecmcExit Error: Coil inductance invalid.
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${L_COIL_UH=${MOT_L_COIL_UH=-1}}>=0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid L_COIL_UH coil inductance (uH)")
+epicsEnvUnset(DIE)
 
 #- Set max current [mA]
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x1,${I_MAX_MA_VALID},2)"

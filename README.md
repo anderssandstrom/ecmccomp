@@ -179,15 +179,38 @@ The following validations are made for all components:
 * Check that the user macros are supported by the slave type
 
 ### Validation of 2PH_STEPPER components
-* Check that the defined current is NOT higher than the allowed by both the motor component and the slave drive.
-* Check that the defined voltage is NOT higher than the allowed by both the motor component and the slave drive.
-* Check that the component type matches the slave type (`2PH_STEPPER`).
 
-The generic stepper validator first limits declared motor capabilities to
-the slave capabilities, then rejects requested current/voltage settings
-that exceed the resulting limits. Do not rely on silently clamping an
-out-of-range request. Additional checks are component/slave-specific; the
-N6 output components also check shared resources and startup order.
+`I_MAX_MA` is the run current in whole milliamps. For a named motor it
+defaults to the lower of the motor and drive ratings. `I_STDBY_MA` defaults
+to the motor's standby current and must be between zero and the run current.
+Supply both values for the generic motor. Explicit current and voltage
+settings outside the supported range stop component configuration before
+the drive settings are applied.
+
+On EL7062 and ED7062, set `FAN=1` when adding a slave with a fitted
+fan. The component looks up that slave's fan setting via `COMP_S_ID`.
+The limit is 6 A per channel with the fan and 5 A per channel when
+`FAN=0` or when an older ECMCCFG omits the setting. ECMCCFG also checks
+the combined current on versions with the terminal's startup sum check.
+
+### Validation of servo and BLDC components
+
+`MOT_I_NOM_MA` is the motor's rated current and is used as the reference
+for torque scaling. `I_MAX_MA` sets the configured maximum, which
+defaults to the lower of the motor and drive maximum ratings. You can set
+`I_MAX_MA` below the motor's nominal current to reduce the available torque.
+The rated-current setting and torque scaling stay the same. EL72XX,
+MO7221, and EL7411 use the motor component's rated current by default
+and accept the same explicit `I_NOM_MA` environment override.
+
+Current values must use the drive's current convention. EL7411 current
+objects use peak mA. EL72XX variants can use RMS or peak mA depending on
+the drive and firmware configuration. The component leaves that
+interpretation as configured in the drive.
+
+For EL7411 motors, specify `MOT_L_COIL` in mH or the legacy
+`MOT_L_COIL_UH` in µH. The script converts it to the winding-inductance
+object's 0.01 mH units.
 
 ## Nanotec N6 outputs
 

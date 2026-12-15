@@ -21,14 +21,14 @@ ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x14,${VELO_TI=${MOT_VELO_TI=5
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x19,${U_NOM_MV_VALID},4)"
 
 #- Commutation Find cummutation time default 9 = 0.9ms
-ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x63,${COM_TIME=${MOT_COM_TIME=9}},2)"
+ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x63,${COM_TIME=${COMMUT_TIME=${MOT_COM_TIME=9}}},2)"
 #- Commutation type FOC with incremental encoder =1
-ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x64,${COM_TYPE=${MOT_COM_TYPE=1}},1)"
+ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8010,0x64,${COM_TYPE=${COMMUT_TYPE=${MOT_COM_TYPE=1}}},1)"
 
-#- Motor max current = 12000
+#- Configured maximum current [mA peak]
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x11,${I_MAX_MA_VALID},4)"
-#- Motor rated current = 4A
-ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x12,${MOT_I_NOM_MA},4)"
+#- Motor rated current [mA peak]
+ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x12,${I_NOM_MA_VALID},4)"
 
 #- Motor pole pairs = 1
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x13,${MOT_POLE_PAIRS=1},1)"
@@ -38,16 +38,14 @@ ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x16,${MOT_TRQ_CONST_MNM_P_A=5
 #- Rotor moment of inertia = 101
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x18,${MOT_ROT_INERTIA_GCM2=100},4)"
 
-#- Winding inductance = 0.204mH (unit in setting 0.01mH)
-ecmcEpicsEnvSetCalc(L_COIL_TEMP,"${MOT_L_COIL_UH}*0.1","%d")
-ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x19,${L_COIL_TEMP},2)"
-epicsEnvUnset(L_COIL_TEMP)
+#- Winding inductance [0.01 mH], validated before any SDO is queued.
+ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x19,${BLDC_L_COIL_SDO},2)"
 
 #- Motor speed limitation = 11000
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x1b,${MOT_VELO_LIM},4)"
 
-#- Rated voltage = 48V (48000mV)
-ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x2F,${U_NOM_MV_VALID},4)"
+#- Motor nameplate voltage [mV], with the legacy fallback for custom motors.
+ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x2F,${MOT_U_NOM_MV=${U_NOM_MV_VALID}},4)"
 
 #- Winding resistance 1.03 ohm (1030mOhm)
 ecmcConfigOrDie "Cfg.EcAddSdo(${COMP_S_ID},0x8011,0x30,${MOT_R_COIL_MOHM},4)"

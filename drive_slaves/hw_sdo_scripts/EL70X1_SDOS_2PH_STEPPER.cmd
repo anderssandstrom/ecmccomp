@@ -8,8 +8,10 @@
 #-d */
 
 #- =========== Validate resistance ============
-ecmcEpicsEnvSetCalcTernary(DIE,"${R_COIL_MOHM=${MOT_R_COIL_MOHM}} < 0","", "#-")
-${DIE}ecmcExit Error: Coil resistance invalid
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${R_COIL_MOHM=${MOT_R_COIL_MOHM=-1}}>=0","#-","")
+${DIE=}ecmcExit("Error: Missing or invalid R_COIL_MOHM coil resistance (mOhm)")
+epicsEnvUnset(DIE)
 epicsEnvUnset(DIE)
 
 #- Set max current [mA]

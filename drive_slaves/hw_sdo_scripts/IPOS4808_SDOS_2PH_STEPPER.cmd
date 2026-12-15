@@ -9,14 +9,13 @@
 #-d */
 #-d
 
-# Check mandatory macros:
-#- I_CTRL_GAIN:
-ecmcEpicsEnvSetCalcTernary(DIE,"'${CURR_KP=NAN}'=='NAN'","", "#-")
-${DIE}ecmcExit Error: I_CTRL_GAIN is a mandatory macro for iPOS4808
-
-#-I_CTRL_INT:
-ecmcEpicsEnvSetCalcTernary(DIE,"'${CURR_TI=NAN}'=='NAN'","", "#-")
-${DIE}ecmcExit Error: I_CTRL_INT is a mandatory macro for iPOS4808
+#- Validate the required controller gains before configuring the drive.
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${CURR_KP=-1}>=0 and ${CURR_KP=-1}<=16384","#-","")
+${DIE=}ecmcExit("Error: IPOS4808 requires CURR_KP in the range 0 to 16384")
+epicsEnvUnset(DIE)
+ecmcEpicsEnvSetCalcTernary(DIE,"${CURR_TI=-1}>=0 and ${CURR_TI=-1}<=16384","#-","")
+${DIE=}ecmcExit("Error: IPOS4808 requires CURR_TI in the range 0 to 16384")
 epicsEnvUnset(DIE)
 
 #- Set the basics like step-resolution steps per turn and more...
@@ -89,8 +88,8 @@ epicsEnvUnset(IPOS_OUT_EXP)
 
 #- ############ Max Current protection:
 #-  IMAXPROT at technosoft address 0x0295
-#-  IMAXPROT=Imax*1638 *1.5.. set current protect to 50% higher than MAX current... Might not work always if sett ing is higher than 20A/1.5
-ecmcEpicsEnvSetCalc(IPOS_CURR_PROT,"${I_MAX_MA_VALID}*1.5*1638","%04x")
+#-  IMAXPROT is 150% of run current, at 1638 counts per ampere.
+ecmcEpicsEnvSetCalc(IPOS_CURR_PROT,"${I_MAX_MA_VALID}/1000*1.5*1638","%04x")
 
 #-  Write data IMAXPROT=0x1CCB (7371dec)
 epicsEnvSet("ECMC_TECHNOSOFT_ADR_HEX"          "0295")
