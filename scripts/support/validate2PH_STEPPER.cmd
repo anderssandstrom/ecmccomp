@@ -33,7 +33,7 @@ ${DIE}ecmcExit Error: Current setting too high for drive
 #- Ensure I_MAX_MA <= MOT_I_MAX_MA
 ecmcEpicsEnvSetCalcTernary(I_MAX_MA_VALID,"${I_MAX_MA_VALID}>${MOT_I_MAX_MA}",${MOT_I_MAX_MA},${I_MAX_MA_VALID})
 
-ecmcIf("${I_MAX_MA_VALID}<0")
+ecmcIf("${I_MAX_MA_VALID}<=0")
 ${IF_TRUE} ecmcExit I_MAX_MA_VALID not valid, please specify a correct current
 ecmcEndIf()
 
